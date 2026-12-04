@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, fmtDate, type Hit, type SearchResult } from './api';
 
 const DOC_LABEL: Record<string, string> = {
-  project_doc: 'Project file', project_instructions: 'Project instructions', memory_file: 'Memory', memory_summary: 'Memory',
+  project_doc: 'Project file', project_instructions: 'Project instructions', memory_file: 'Memory', memory_summary: 'Memory', artifact: 'Artifact',
 };
 
 const KINDS: [string, string][] = [
@@ -65,7 +65,7 @@ export function Search({ params, setParams }: { params: URLSearchParams; setPara
     <div className="search">
       <form className="search-bar" onSubmit={(e) => { e.preventDefault(); set('q', draft.trim()); }}>
         <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
-          placeholder={scoped ? 'Search in this conversation…' : 'Search messages, tool calls, attachments, projects and memory…'} aria-label="Search" />
+          placeholder={scoped ? 'Search in this conversation…' : 'Search messages, tool calls, projects, memory and artifacts…'} aria-label="Search" />
         <button type="submit">Search</button>
       </form>
       <div className="filters">
@@ -100,9 +100,9 @@ export function Search({ params, setParams }: { params: URLSearchParams; setPara
           )}
           {result.documents.length > 0 && (
             <>
-              <h3>Projects and memory</h3>
+              <h3>Projects, memory and artifacts</h3>
               {result.documents.map((d) => (
-                <a className="hit" key={`d${d.id}`} href={`#/d/${d.id}`}>
+                <a className="hit" key={`d${d.id}`} href={d.kind === 'artifact' ? `#/a/${d.owner}` : `#/d/${d.id}`}>
                   <div className="hit-head">
                     <span className="hit-title">{d.title}</span>
                     <span className="muted">{fmtDate(d.updated_at)}</span>

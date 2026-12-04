@@ -104,6 +104,32 @@ const MIGRATIONS: string[] = [
     INSERT INTO documents_fts(documents_fts, rowid, title, content) VALUES ('delete', old.id, old.title, old.content);
   END;
   `,
+  `
+  -- Design chats are stored as conversations, converted to the same message shape on import.
+  ALTER TABLE conversations ADD COLUMN kind TEXT NOT NULL DEFAULT 'chat';   -- chat | design_chat
+
+  CREATE TABLE artifacts (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL DEFAULT '',        -- page | artifact, as exported
+    title TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    visibility TEXT,
+    updated_at TEXT,
+    active_version TEXT,
+    content_hash TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}'       -- artifact.json as exported, including the version list
+  );
+
+  -- The text files of an artifact: page.md, each version's HTML, comments, stored data.
+  CREATE TABLE artifact_files (
+    id INTEGER PRIMARY KEY,
+    artifact_id TEXT NOT NULL,
+    version_id TEXT NOT NULL DEFAULT '',  -- '' for files that belong to the artifact as a whole
+    path TEXT NOT NULL,
+    content TEXT NOT NULL
+  );
+  CREATE INDEX artifact_files_artifact ON artifact_files(artifact_id, version_id);
+  `,
 ];
 
 export function openDb(file: string): DB {

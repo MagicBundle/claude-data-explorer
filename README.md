@@ -24,6 +24,9 @@ Click **Import export** in the app and choose a file from your Claude data expor
 - `conversations.json` (or the conversations zip) for your conversations
 - the `projects` zip for projects, their instructions and knowledge files
 - the `memories` zip for Claude's saved memory
+- the `design_chats` zip for design chats (they appear in the conversation list, tagged Design)
+- the `frames` zip for artifacts: documents, and every saved version of each HTML artifact
+- the `artifact_data` zip for data your artifacts stored
 
 Or import everything the app understands from the export folder in one go:
 
@@ -31,12 +34,12 @@ Or import everything the app understands from the export folder in one go:
 npm run import -- /path/to/export-folder
 ```
 
-Files are recognised by their content, not their name, and the other archives in the export are ignored.
+JSON files are recognised by their content, not their name; artifact files by their path inside the archive.
 
 Importing is safe to repeat. Each export is a full snapshot, so a newer one is merged in:
 unchanged conversations are skipped, changed ones are replaced, and conversations that are missing
 from the newer export (for example, deleted on claude.ai) stay in the archive. Projects are updated
-the same way. Memory is a snapshot: a newer export replaces the previous one.
+and artifacts the same way. Memory is a snapshot: a newer export replaces the previous one.
 
 ## Where the data lives
 
@@ -57,6 +60,10 @@ Set `CLAUDE_EXPLORER_DB` to keep it somewhere else, and `PORT` to change the por
 Conversation content is treated as untrusted: Markdown is rendered without raw HTML, images are never
 fetched, and only `http(s)` links are clickable.
 
+Artifact previews run the artifact's own HTML and scripts, on request, in a frame the server marks as
+sandboxed: it has no access to the app or its API and cannot load or send anything over the network.
+Artifacts that depend on libraries, fonts or data from the internet will therefore look incomplete.
+
 ## Keeping your data out of git
 
 If you fork this repository, note that `.gitignore` excludes the archive (`data/`), every `.zip`, and every
@@ -72,7 +79,9 @@ Tests use synthetic data only.
 
 ## Known limits
 
-- Conversations, projects and memories are imported. Artifacts, design chats and the rest of the export are not yet.
+- Not imported: the viewer runtime bundled with some artifacts (the same large program repeated per version),
+  images and other binary files inside artifacts, feedback, login history and Claude Code cloud routines.
+- Artifacts built on that bundled runtime (slide decks, design canvases) keep their source files but do not preview.
 - The export does not say which conversations belong to which project, so projects and conversations are not linked.
 - The file is parsed in memory, which is fine up to roughly 450 MB.
 - Images and uploaded files are not part of Anthropic's export, so only their names appear.

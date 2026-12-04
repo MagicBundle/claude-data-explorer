@@ -75,6 +75,7 @@ export function Conversation({ uuid, target, q }: { uuid: string; target: number
       <header className="conv-head">
         <h1>{meta.name || 'Untitled conversation'}</h1>
         <div className="conv-meta">
+          {meta.kind === 'design_chat' && <span className="tag">Design chat</span>}
           <span>{meta.message_count} messages</span>
           <span>Started {fmtDate(meta.created_at, true)}</span>
           <span>Last activity {fmtDate(meta.updated_at, true)}</span>

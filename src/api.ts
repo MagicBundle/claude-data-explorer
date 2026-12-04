@@ -5,6 +5,7 @@ export interface ConversationRow {
   created_at: string | null;
   updated_at: string | null;
   message_count: number;
+  kind?: string;
 }
 
 export interface Block {
@@ -38,6 +39,7 @@ export interface Hit {
 export interface DocHit {
   id: number;
   kind: string;
+  owner: string;
   title: string;
   updated_at: string | null;
   project_name: string | null;
@@ -76,6 +78,22 @@ export interface DocumentFull {
   project_name: string | null;
 }
 
+export interface ArtifactRow {
+  id: string;
+  kind: string;
+  title: string;
+  description: string;
+  visibility: string | null;
+  updated_at: string | null;
+  version_count: number;
+}
+
+export interface ArtifactFull extends Omit<ArtifactRow, 'version_count'> {
+  active_version: string | null;
+  versions: { id: string; title?: string; description?: string; created_at?: string }[];
+  files: { id: number; version_id: string; path: string; chars: number }[];
+}
+
 export interface ImportResult {
   total: number;
   added: number;
@@ -85,12 +103,14 @@ export interface ImportResult {
   projects: number;
   documents: number;
   memoryFiles: number;
+  designChats: number;
+  artifacts: number;
   ignored: number;
   errors: { index: number; reason: string }[];
 }
 
 export interface Stats {
-  totals: { conversations: number; messages: number; first_message: string | null; last_message: string | null; projects: number; project_documents: number; memory_files: number };
+  totals: { conversations: number; messages: number; first_message: string | null; last_message: string | null; projects: number; project_documents: number; memory_files: number; design_chats: number; artifacts: number };
   text: { sender: string | null; words: number; chars: number; messages: number }[];
   kinds: { kind: string; n: number; words: number }[];
   tools: { name: string; n: number }[];
@@ -117,6 +137,9 @@ export const api = {
   library: () => get<LibraryData>('/api/library'),
   project: (uuid: string) => get<ProjectFull>(`/api/projects/${encodeURIComponent(uuid)}`),
   document: (id: number) => get<DocumentFull>(`/api/documents/${id}`),
+  artifacts: () => get<ArtifactRow[]>('/api/artifacts'),
+  artifact: (id: string) => get<ArtifactFull>(`/api/artifacts/${encodeURIComponent(id)}`),
+  artifactFile: (id: number) => get<{ id: number; path: string; content: string }>(`/api/artifact-files/${id}`),
   async importFile(file: File): Promise<ImportResult> {
     const r = await fetch('/api/import', {
       method: 'POST',

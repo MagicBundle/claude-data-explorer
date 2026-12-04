@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate, type ConversationRow, type ImportResult } from './api';
+import { ArtifactList, ArtifactView } from './Artifacts';
 import { Conversation } from './Conversation';
 import { DocumentView, Library, Project } from './Library';
 import { Search } from './Search';
@@ -90,9 +91,11 @@ export function App() {
     try {
       const r: ImportResult = await api.importFile(file);
       const parts: string[] = [];
-      if (r.total) parts.push(`conversations: ${r.added} new, ${r.updated} updated, ${r.unchanged} unchanged`);
+      if (r.total > r.designChats) parts.push(`conversations: ${r.added} new, ${r.updated} updated, ${r.unchanged} unchanged`);
       if (r.projects) parts.push(`${r.projects} ${r.projects === 1 ? 'project' : 'projects'} with ${r.documents} documents`);
       if (r.memoryFiles) parts.push(`${r.memoryFiles} memory files`);
+      if (r.designChats) parts.push(`${r.designChats} design ${r.designChats === 1 ? 'chat' : 'chats'}`);
+      if (r.artifacts) parts.push(`${r.artifacts} artifacts`);
       const skipped = r.skipped ? ` ${r.skipped} conversations could not be read and were skipped.` : '';
       setNotice({ ok: r.skipped === 0, text: `Imported ${file.name}: ${parts.join('; ') || 'nothing new'}.${skipped}` });
       setVersion((v) => v + 1);
@@ -132,13 +135,13 @@ export function App() {
           {visible.slice(0, shown).map((c) => (
             <a key={c.uuid} href={`#/c/${c.uuid}`} className={`conv-item ${route.view === 'c' && route.id === c.uuid ? 'active' : ''}`}>
               <span className="conv-name">{c.name || 'Untitled conversation'}</span>
-              <span className="conv-sub">{fmtDate(c.updated_at)} · {c.message_count} messages</span>
+              <span className="conv-sub">{c.kind === 'design_chat' && <span className="tag">Design</span>} {fmtDate(c.updated_at)} · {c.message_count} messages</span>
             </a>
           ))}
           {visible.length > shown && <button className="load-btn" onClick={() => setShown(shown + LIST_STEP)}>Show more</button>}
         </nav>
         <div className="side-foot">
-          <span className="side-links"><a href="#/library">Projects &amp; memory</a><a href="#/stats">Statistics</a></span>
+          <span className="side-links"><a href="#/library">Projects &amp; memory</a><a href="#/artifacts">Artifacts</a><a href="#/stats">Statistics</a></span>
           <button onClick={() => fileInput.current?.click()} disabled={importing}>{importing ? 'Importing…' : 'Import export'}</button>
           <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => e.target.files?.[0] && runImport(e.target.files[0])} />
         </div>
@@ -156,6 +159,10 @@ export function App() {
           <Search params={route.params} setParams={setSearchParams} />
         ) : route.view === 'stats' ? (
           <Stats version={version} />
+        ) : route.view === 'artifacts' ? (
+          <ArtifactList version={version} />
+        ) : route.view === 'a' && route.id ? (
+          <ArtifactView id={route.id} />
         ) : route.view === 'library' ? (
           <Library version={version} />
         ) : route.view === 'p' && route.id ? (
@@ -172,7 +179,7 @@ export function App() {
           <div className="empty">
             <h1>Your Claude archive</h1>
             <p>Pick a conversation on the left, or press <kbd>/</kbd> to search everything.</p>
-            <p><a href="#/library">Projects and memory</a> · <a href="#/stats">Statistics</a></p>
+            <p><a href="#/library">Projects and memory</a> · <a href="#/artifacts">Artifacts</a> · <a href="#/stats">Statistics</a></p>
           </div>
         )}
       </main>

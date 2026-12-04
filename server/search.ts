@@ -58,7 +58,7 @@ export function search(db: DB, p: SearchParams) {
   if (!p.conversation && !p.sender && !p.kind && offset === 0) {
     documents = db
       .prepare(
-        `SELECT d.id, d.kind, d.title, d.updated_at, pr.name AS project_name,
+        `SELECT d.id, d.kind, d.owner, d.title, d.updated_at, pr.name AS project_name,
                 snippet(documents_fts, 1, '${MARK_OPEN}', '${MARK_CLOSE}', '…', 28) AS snippet
          FROM documents_fts JOIN documents d ON d.id = documents_fts.rowid
          LEFT JOIN projects pr ON pr.uuid = d.owner
@@ -104,6 +104,8 @@ export function stats(db: DB) {
         (SELECT count(*) FROM messages) AS messages,
         (SELECT min(created_at) FROM messages) AS first_message,
         (SELECT max(created_at) FROM messages) AS last_message,
+        (SELECT count(*) FROM conversations WHERE kind = 'design_chat') AS design_chats,
+        (SELECT count(*) FROM artifacts) AS artifacts,
         (SELECT count(*) FROM projects) AS projects,
         (SELECT count(*) FROM documents WHERE kind IN ('project_doc', 'project_instructions')) AS project_documents,
         (SELECT count(*) FROM documents WHERE kind IN ('memory_file', 'memory_summary')) AS memory_files`),
@@ -141,4 +143,25 @@ export function project(db: DB, uuid: string) {
 export function document(db: DB, id: number) {
   return db.prepare(`SELECT d.id, d.kind, d.owner, d.title, d.content, d.created_at, d.updated_at, pr.name AS project_name
       FROM documents d LEFT JOIN projects pr ON pr.uuid = d.owner WHERE d.id = ?`).get(id) ?? null;
+}
+
+export function artifacts(db: DB) {
+  return db.prepare(`SELECT id, kind, title, description, visibility, updated_at,
+      json_array_length(meta, '$.versions') AS version_count FROM artifacts ORDER BY updated_at DESC`).all();
+}
+
+export function artifact(db: DB, id: string) {
+  const row = db.prepare('SELECT id, kind, title, description, visibility, updated_at, active_version, meta FROM artifacts WHERE id = ?')
+    .get(id) as { meta: string } | undefined;
+  if (!row) return null;
+  const { meta, ...rest } = row;
+  const files = db.prepare('SELECT id, version_id, path, length(content) AS chars FROM artifact_files WHERE artifact_id = ? ORDER BY version_id, path').all(id);
+  let versions: unknown = [];
+  try { versions = JSON.parse(meta).versions ?? []; } catch { /* keep empty */ }
+  return { ...rest, versions, files };
+}
+
+export function artifactFile(db: DB, fileId: number) {
+  return (db.prepare('SELECT id, artifact_id, version_id, path, content FROM artifact_files WHERE id = ?').get(fileId) ?? null) as
+    { id: number; artifact_id: string; version_id: string; path: string; content: string } | null;
 }

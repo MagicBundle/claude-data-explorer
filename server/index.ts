@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.ts';
 import { importBuffer } from './import.ts';
-import { document, library, project, search, stats, type SearchParams } from './search.ts';
+import { artifact, artifactFile, artifacts, document, library, project, search, stats, type SearchParams } from './search.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT ?? 4477);
@@ -52,7 +52,7 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
 
   if (req.method === 'GET' && p === '/api/conversations') {
     return json(res, 200, db.prepare(
-      'SELECT uuid, name, created_at, updated_at, message_count FROM conversations ORDER BY updated_at DESC',
+      'SELECT uuid, name, created_at, updated_at, message_count, kind FROM conversations ORDER BY updated_at DESC',
     ).all());
   }
 
@@ -61,7 +61,7 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
     const uuid = decodeURIComponent(conv[1]);
     if (!conv[2]) {
       const row = db.prepare(
-        'SELECT uuid, name, summary, created_at, updated_at, message_count FROM conversations WHERE uuid = ?',
+        'SELECT uuid, name, summary, created_at, updated_at, message_count, kind FROM conversations WHERE uuid = ?',
       ).get(uuid);
       return row ? json(res, 200, row) : json(res, 404, { error: 'Conversation not found' });
     }
@@ -100,6 +100,34 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
   if (req.method === 'GET' && doc) {
     const row = document(db, Number(doc[1]));
     return row ? json(res, 200, row) : json(res, 404, { error: 'Document not found' });
+  }
+
+  if (req.method === 'GET' && p === '/api/artifacts') return json(res, 200, artifacts(db));
+
+  const art = p.match(/^\/api\/artifacts\/([^/]+)$/);
+  if (req.method === 'GET' && art) {
+    const row = artifact(db, decodeURIComponent(art[1]));
+    return row ? json(res, 200, row) : json(res, 404, { error: 'Artifact not found' });
+  }
+
+  const file = p.match(/^\/api\/artifact-files\/(\d+)(\/preview)?$/);
+  if (req.method === 'GET' && file) {
+    const row = artifactFile(db, Number(file[1]));
+    if (!row) return json(res, 404, { error: 'File not found' });
+    if (!file[2]) return json(res, 200, row);
+    // Preview: the artifact's own HTML, served so that it can run but cannot reach anything.
+    // "sandbox" gives it an isolated origin (no access to this app or its API), and with every
+    // source set to none except inline code and embedded data, it cannot load or send anything.
+    res.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy':
+        "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+        "img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'",
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'cache-control': 'no-store',
+    });
+    return res.end(row.content);
   }
 
   if (req.method === 'GET' && p === '/api/stats') return json(res, 200, { ...stats(db), dbFile: DB_FILE });

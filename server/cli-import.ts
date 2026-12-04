@@ -8,10 +8,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dbFile = process.env.CLAUDE_EXPLORER_DB ?? path.join(ROOT, 'data', 'archive.db');
 const USAGE = `Usage: npm run import -- <file or export folder> [...]
   A file can be conversations.json or one of the export's .zip archives.
-  A folder imports the conversations, projects and memories found in it.`;
+  A folder imports the conversations, projects, memories, design chats and artifacts found in it.`;
 
-// In a folder, only pick what this app understands; the export's other archives are large and unrelated.
-const WANTED = /^(conversations.*\.json|projects.*\.(zip|json)|memories.*\.(zip|json))$/i;
+// In a folder, only pick what this app understands.
+const WANTED = /^(conversations.*\.json|(projects|memories|design_chats|frames|artifact_data).*\.zip)$/i;
 
 const files: string[] = [];
 for (const arg of process.argv.slice(2)) {
@@ -30,9 +30,11 @@ for (const file of files) {
     const r = importBuffer(db, fs.readFileSync(file), path.basename(file));
     const parts: string[] = [];
     if (r.total) parts.push(`conversations: ${r.added} new, ${r.updated} updated, ${r.unchanged} unchanged, ${r.skipped} skipped`);
-    if (r.projects) parts.push(`${r.projects} projects with ${r.documents} documents`);
+    if (r.projects) parts.push(`${r.projects} projects`);
     if (r.memoryFiles) parts.push(`${r.memoryFiles} memory files`);
-    console.log(`${path.basename(file)} (${((Date.now() - started) / 1000).toFixed(1)}s): ${parts.join('; ') || 'nothing new'}`);
+    if (r.designChats) parts.push(`${r.designChats} design chats`);
+    if (r.artifacts) parts.push(`${r.artifacts} artifacts`);
+    console.log(`${path.basename(file)} (${((Date.now() - started) / 1000).toFixed(1)}s): ${parts.join('; ') || 'done'}`);
     for (const e of r.errors.slice(0, 20)) console.log(`  skipped record #${e.index}: ${e.reason}`);
   } catch (e) {
     failed = true;

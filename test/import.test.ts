@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openDb } from '../server/db.ts';
-import { importBuffer, importConversations } from '../server/import.ts';
+import { htmlToText, importBuffer, importConversations } from '../server/import.ts';
 import zlib from 'node:zlib';
-import { library, project, search, toFtsQuery } from '../server/search.ts';
+import { artifact, artifactFile, artifacts, library, project, search, toFtsQuery } from '../server/search.ts';
 
 // Synthetic data only: no real conversations in tests.
 function fixture() {
@@ -200,13 +200,94 @@ test('search finds project files and memory, and an archive can carry conversati
 
 test('rejects archives with nothing to import and files that are not zips', () => {
   const db = openDb(':memory:');
-  assert.throws(() => importBuffer(db, makeZip({ 'users.json': '[{"uuid":"a1"}]' }), 'light.zip'), /No conversations, projects or memories/);
+  assert.throws(() => importBuffer(db, makeZip({ 'users.json': '[{"uuid":"a1"}]' }), 'light.zip'), /No conversations, projects, memories, design chats or artifacts/);
   assert.throws(() => importBuffer(db, Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(40)]), 'bad.zip'), /not a readable zip/);
   assert.throws(() => importBuffer(db, Buffer.from('[{"uuid":"a1","full_name":"x"}]'), 'users.json'), /Not a recognised/);
 });
 
-test('an existing version 1 archive is upgraded in place', () => {
+test('a new archive is created at the latest schema version', () => {
   const db = openDb(':memory:');
-  assert.equal(db.pragma('user_version', { simple: true }), 2);
+  assert.equal(db.pragma('user_version', { simple: true }), 3);
   assert.doesNotThrow(() => db.prepare('SELECT extra FROM imports').all());
+});
+
+const designChat = {
+  uuid: 'dc1', title: 'Chat', created_at: '2026-05-01T09:00:00.000000+00:00', updated_at: '2026-05-01T09:30:00.000000+00:00',
+  project: { uuid: 'dp1', name: 'Bakery poster' },
+  messages: [
+    { uuid: 'dm1', role: 'user', created_at: '2026-05-01T09:00:00.000000+00:00',
+      content: { id: 'dm1', role: 'user', content: 'Make a poster with a croissant', timestamp: '2026-05-01T09:00:00Z',
+        attachments: [{ id: 'f1', name: 'brief.md', type: 'file', content: 'Use a warm ochre palette' }, { id: 'f2', name: 'logo.png', type: 'image' }] } },
+    { uuid: 'dm2', role: 'assistant', created_at: '2026-05-01T09:01:00.000000+00:00',
+      content: { id: 'dm2', role: 'assistant', content: 'Done.', timestamp: '2026-05-01T09:01:00Z', turnInputTokens: 10,
+        contentBlocks: [
+          { type: 'thinking', text: 'A serif headline would suit this.' },
+          { type: 'tool_call', toolCall: { id: 't1', name: 'write_file', type: 'edit', input: { path: 'Poster.html', code: '<h1>Boulangerie</h1>' }, output: 'wrote Poster.html' } },
+          { type: 'text', text: 'The poster is ready.' },
+          { type: 'mystery', value: 1 },
+        ] } },
+  ],
+};
+
+test('design chats become conversations with the same block kinds, keeping the original', () => {
+  const db = openDb(':memory:');
+  const r = importBuffer(db, makeZip({ 'design_chats/dc1.json': JSON.stringify(designChat) }), 'design_chats-000.zip');
+  assert.deepEqual([r.designChats, r.added, r.skipped], [1, 1, 0]);
+  const c = db.prepare("SELECT name, kind, message_count FROM conversations WHERE uuid = 'dc1'").get() as any;
+  assert.deepEqual([c.name, c.kind, c.message_count], ['Bakery poster · Chat', 'design_chat', 2]);
+  const kinds = db.prepare("SELECT kind FROM blocks WHERE conversation_uuid = 'dc1' ORDER BY kind").all().map((x: any) => x.kind);
+  assert.deepEqual(kinds, ['attachment', 'file', 'mystery', 'text', 'text', 'thinking', 'tool_result', 'tool_use']);
+  assert.equal((search(db, { q: 'boulangerie' }).hits[0] as any).kind, 'tool_use');
+  assert.equal((search(db, { q: 'ochre' }).hits[0] as any).kind, 'attachment');
+  assert.equal((search(db, { q: 'croissant' }).hits[0] as any).sender, 'human');
+  const raw = JSON.parse((db.prepare("SELECT raw FROM messages WHERE uuid = 'dm2'").get() as any).raw);
+  assert.equal(raw.original.content.turnInputTokens, 10);
+  assert.equal(importBuffer(db, Buffer.from(JSON.stringify(designChat)), 'dc1.json').unchanged, 1);
+});
+
+const artifactZip = (title = 'Tide table') => makeZip({
+  'artifacts/a1/artifact.json': JSON.stringify({ id: 'a1', kind: 'artifact', visibility: 'private', updated_at: '2026-06-02T00:00:00Z', active_version: 'v2',
+    versions: [{ id: 'v1', title: 'Draft', description: 'first', created_at: '2026-06-01T00:00:00Z' }, { id: 'v2', title, description: 'Shows high water times', created_at: '2026-06-02T00:00:00Z' }] }),
+  'artifacts/a1/versions/v1.html': '<html><body><h1>Old</h1></body></html>',
+  'artifacts/a1/versions/v2/index.html': '<html><head><style>.x{color:red}</style><script>var secretword = 1;</script></head><body><h1>Spring tides &amp; neaps</h1></body></html>',
+  'artifacts/a1/versions/v2/project/Main.dc.html': '<div>panel</div>',
+  'artifacts/a1/versions/v2/artifact-type/app.js': 'x'.repeat(5000),
+  'artifacts/a1/versions/v2.files.json': '{}',
+  'artifacts/a1/artifact_comments.json': JSON.stringify({ threads: [{ resolved: true, comments: [{ text: 'Nice', created_at: '2026-06-03T00:00:00Z' }] }] }),
+  'artifacts/p1/artifact.json': JSON.stringify({ id: 'p1', kind: 'page', visibility: 'private', updated_at: '2026-06-05T00:00:00Z', active_version: 'pv1',
+    versions: [{ id: 'pv1', title: 'Harbour notes', description: '', created_at: '2026-06-05T00:00:00Z' }] }),
+  'artifacts/p1/page.md': '# Harbour notes\n\nThe dredger arrives on Tuesday.',
+  'artifacts/p1/comments.json': '[]',
+});
+
+test('imports artifacts: pages, versions and comments, skipping the bundled runtime', () => {
+  const db = openDb(':memory:');
+  const r = importBuffer(db, artifactZip(), 'frames-000.zip');
+  assert.equal(r.artifacts, 2);
+  const list = artifacts(db) as any[];
+  assert.deepEqual(list.map((a) => [a.id, a.title, a.version_count]), [['p1', 'Harbour notes', 1], ['a1', 'Tide table', 2]]);
+
+  const a1 = artifact(db, 'a1') as any;
+  assert.deepEqual(a1.files.map((f: any) => `${f.version_id}:${f.path}`),
+    [':artifact_comments.json', 'v1:index.html', 'v2:index.html', 'v2:project/Main.dc.html']);
+  assert.match(artifactFile(db, a1.files[2].id)!.content, /Spring tides/);
+
+  // Search reads the page text and the visible text of the current version, not its code.
+  assert.equal((search(db, { q: 'dredger' }).documents[0] as any).owner, 'p1');
+  assert.equal((search(db, { q: 'neaps' }).documents[0] as any).owner, 'a1');
+  assert.equal(search(db, { q: 'secretword' }).documents.length, 0);
+  assert.equal(search(db, { q: 'high water' }).documents.length, 1);
+
+  // Stored data arrives in a separate archive and survives a re-import of the artifact.
+  importBuffer(db, makeZip({ 'artifacts/a1/data/documents.json': '{"documents":[{"id":"r1"}]}' }), 'artifact_data-000.zip');
+  importBuffer(db, artifactZip(), 'again');
+  importBuffer(db, artifactZip('Tide table v3'), 'changed');
+  const after = artifact(db, 'a1') as any;
+  assert.equal(after.title, 'Tide table v3');
+  assert.equal(after.files.length, 5);
+  assert.equal((db.prepare("SELECT count(*) n FROM documents WHERE kind = 'artifact'").get() as any).n, 2);
+});
+
+test('htmlToText keeps visible words only', () => {
+  assert.equal(htmlToText('<p>Hello <b>there</b></p><script>ignore()</script><style>p{}</style><!-- note -->&amp; more'), 'Hello there & more');
 });

@@ -38,6 +38,8 @@ export function Stats({ version }: { version: number }) {
         <div className="card"><b>{avg}</b><span>messages per conversation</span></div>
         <div className="card"><b>{fmtNum(words('human'))}</b><span>words you wrote</span></div>
         <div className="card"><b>{fmtNum(words('assistant'))}</b><span>words Claude wrote</span></div>
+        {s.totals.design_chats > 0 && <div className="card"><b>{fmtNum(s.totals.design_chats)}</b><span>of those are design chats</span></div>}
+        {s.totals.artifacts > 0 && <div className="card"><b>{fmtNum(s.totals.artifacts)}</b><span>artifacts</span></div>}
         {s.totals.projects > 0 && <div className="card"><b>{fmtNum(s.totals.projects)}</b><span>projects, {fmtNum(s.totals.project_documents)} documents</span></div>}
         {s.totals.memory_files > 0 && <div className="card"><b>{fmtNum(s.totals.memory_files)}</b><span>memory files</span></div>}
         <div className="card estimate"><b>≈ {fmtNum(Math.round(chars / 4))}</b><span>tokens of message text (estimate)</span></div>
@@ -61,10 +63,10 @@ export function Stats({ version }: { version: number }) {
 
       <h2>Import history</h2>
       <table className="table">
-        <thead><tr><th>When</th><th>File</th><th>New</th><th>Updated</th><th>Unchanged</th><th>Skipped</th><th>Projects</th><th>Memory files</th></tr></thead>
+        <thead><tr><th>When</th><th>File</th><th>New</th><th>Updated</th><th>Unchanged</th><th>Skipped</th><th>Projects</th><th>Memory files</th><th>Artifacts</th></tr></thead>
         <tbody>
-          {s.imports.map((i) => ({ ...i, x: JSON.parse(i.extra || '{}') as { projects?: number; memoryFiles?: number } })).map((i) => (
-            <tr key={i.id}><td>{fmtDate(i.imported_at, true)}</td><td>{i.source_name}</td><td>{i.added}</td><td>{i.updated}</td><td>{i.unchanged}</td><td>{i.skipped}</td><td>{i.x.projects ?? 0}</td><td>{i.x.memoryFiles ?? 0}</td></tr>
+          {s.imports.map((i) => ({ ...i, x: JSON.parse(i.extra || '{}') as { projects?: number; memoryFiles?: number; artifacts?: number } })).map((i) => (
+            <tr key={i.id}><td>{fmtDate(i.imported_at, true)}</td><td>{i.source_name}</td><td>{i.added}</td><td>{i.updated}</td><td>{i.unchanged}</td><td>{i.skipped}</td><td>{i.x.projects ?? 0}</td><td>{i.x.memoryFiles ?? 0}</td><td>{i.x.artifacts ?? 0}</td></tr>
           ))}
         </tbody>
       </table>
