@@ -18,7 +18,7 @@ It runs on `localhost`, stores one file on your disk, and makes no network reque
 
 ## Try it in a minute
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+You need [Node.js](https://nodejs.org) 20.19 or newer (22.12 or newer also works).
 
 ```bash
 git clone https://github.com/MagicBundle/claude-data-explorer.git
