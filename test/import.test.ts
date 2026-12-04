@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openDb } from '../server/db.ts';
 import { htmlToText, importBuffer, importConversations } from '../server/import.ts';
-import zlib from 'node:zlib';
+import { makeZip } from '../server/zip.ts';
 import { artifact, artifactFile, artifacts, library, project, search, toFtsQuery } from '../server/search.ts';
 
 // Synthetic data only: no real conversations in tests.
@@ -103,33 +103,6 @@ test('user input cannot break or steer the FTS query', () => {
     assert.doesNotThrow(() => search(db, { q }));
   }
 });
-
-// Builds a small zip in memory (deflated entries), so the archive path is tested without fixture files.
-function makeZip(files: Record<string, string>): Buffer {
-  const locals: Buffer[] = [];
-  const central: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(files)) {
-    const nameBuf = Buffer.from(name);
-    const raw = Buffer.from(text);
-    const data = zlib.deflateRawSync(raw);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBuf.length, 26);
-    const head = Buffer.alloc(46);
-    head.writeUInt32LE(0x02014b50, 0); head.writeUInt16LE(8, 10);
-    head.writeUInt32LE(data.length, 20); head.writeUInt32LE(raw.length, 24); head.writeUInt16LE(nameBuf.length, 28);
-    head.writeUInt32LE(offset, 42);
-    locals.push(local, nameBuf, data);
-    central.push(head, nameBuf);
-    offset += 30 + nameBuf.length + data.length;
-  }
-  const dir = Buffer.concat(central);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10);
-  end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, dir, end]);
-}
 
 const projectFixture = (extraDoc = false) => ({
   uuid: 'p1', name: 'Bakery plan', description: 'Opening a bakery', prompt_template: 'Always answer about **bread**.',
@@ -290,4 +263,17 @@ test('imports artifacts: pages, versions and comments, skipping the bundled runt
 
 test('htmlToText keeps visible words only', () => {
   assert.equal(htmlToText('<p>Hello <b>there</b></p><script>ignore()</script><style>p{}</style><!-- note -->&amp; more'), 'Hello there & more');
+});
+
+test('the bundled demo export imports cleanly and exercises every part of the app', async () => {
+  const { loadDemo } = await import('../server/demo-data.ts');
+  const db = openDb(':memory:');
+  const r = loadDemo(db);
+  assert.equal(r.skipped, 0);
+  assert.equal(r.errors.length, 0);
+  assert.ok(r.conversations >= 15 && r.projects === 2 && r.artifacts === 4 && r.designChats === 1 && r.memoryFiles > 3);
+  assert.ok(search(db, { q: 'hooch' }).total > 0);
+  assert.ok(search(db, { q: 'sintra' }).documents.length > 0);
+  const kinds = new Set(db.prepare('SELECT DISTINCT kind FROM blocks').all().map((x: any) => x.kind));
+  for (const k of ['text', 'thinking', 'tool_use', 'tool_result', 'attachment']) assert.ok(kinds.has(k), k);
 });

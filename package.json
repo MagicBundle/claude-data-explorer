@@ -9,7 +9,9 @@
     "dev": "vite",
     "import": "tsx server/cli-import.ts",
     "test": "tsx --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "demo": "vite build && tsx server/demo.ts",
+    "demo:serve": "tsx server/demo.ts"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",
@@ -29,5 +31,8 @@
     "vite": "^5.4.11"
   },
   "license": "MIT",
-  "description": "Local-first archive, viewer and full-text search for your Anthropic Claude data export."
+  "description": "Local-first archive, viewer and full-text search for your Anthropic Claude data export.",
+  "engines": {
+    "node": ">=20"
+  }
 }

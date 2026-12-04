@@ -38,7 +38,7 @@ export function Stats({ version }: { version: number }) {
         <div className="card"><b>{avg}</b><span>messages per conversation</span></div>
         <div className="card"><b>{fmtNum(words('human'))}</b><span>words you wrote</span></div>
         <div className="card"><b>{fmtNum(words('assistant'))}</b><span>words Claude wrote</span></div>
-        {s.totals.design_chats > 0 && <div className="card"><b>{fmtNum(s.totals.design_chats)}</b><span>of those are design chats</span></div>}
+        {s.totals.design_chats > 0 && <div className="card"><b>{fmtNum(s.totals.design_chats)}</b><span>design chats (counted above)</span></div>}
         {s.totals.artifacts > 0 && <div className="card"><b>{fmtNum(s.totals.artifacts)}</b><span>artifacts</span></div>}
         {s.totals.projects > 0 && <div className="card"><b>{fmtNum(s.totals.projects)}</b><span>projects, {fmtNum(s.totals.project_documents)} documents</span></div>}
         {s.totals.memory_files > 0 && <div className="card"><b>{fmtNum(s.totals.memory_files)}</b><span>memory files</span></div>}

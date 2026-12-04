@@ -9,8 +9,21 @@
     "jsx": "react-jsx",
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["node", "vite/client"]
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node",
+      "vite/client"
+    ]
   },
-  "include": ["server", "src", "test", "vite.config.ts"]
+  "include": [
+    "server",
+    "src",
+    "test",
+    "demo",
+    "vite.config.ts"
+  ]
 }

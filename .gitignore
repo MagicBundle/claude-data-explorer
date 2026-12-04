@@ -19,3 +19,6 @@ exports/
 !/package-lock.json
 !/tsconfig.json
 conversations*.json
+
+# Launch drafts: kept on this computer only
+marketing/
