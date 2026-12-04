@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.DS_Store
+.claude/
+
+# The local archive (your conversations live here): never commit
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Anthropic export files: never commit.
+# Every archive and every top-level JSON file is ignored, except the project's own config.
+*.zip
+exports/
+/*.json
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+conversations*.json
