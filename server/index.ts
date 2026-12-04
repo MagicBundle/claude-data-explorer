@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.ts';
 import { importBuffer } from './import.ts';
-import { search, stats, type SearchParams } from './search.ts';
+import { document, library, project, search, stats, type SearchParams } from './search.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT ?? 4477);
@@ -86,6 +86,20 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
       offset: Number(qs.get('offset')) || 0,
     };
     return json(res, 200, search(db, params));
+  }
+
+  if (req.method === 'GET' && p === '/api/library') return json(res, 200, library(db));
+
+  const proj = p.match(/^\/api\/projects\/([^/]+)$/);
+  if (req.method === 'GET' && proj) {
+    const row = project(db, decodeURIComponent(proj[1]));
+    return row ? json(res, 200, row) : json(res, 404, { error: 'Project not found' });
+  }
+
+  const doc = p.match(/^\/api\/documents\/(\d+)$/);
+  if (req.method === 'GET' && doc) {
+    const row = document(db, Number(doc[1]));
+    return row ? json(res, 200, row) : json(res, 404, { error: 'Document not found' });
   }
 
   if (req.method === 'GET' && p === '/api/stats') return json(res, 200, { ...stats(db), dbFile: DB_FILE });

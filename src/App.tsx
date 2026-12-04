@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtDate, type ConversationRow, type ImportResult } from './api';
 import { Conversation } from './Conversation';
+import { DocumentView, Library, Project } from './Library';
 import { Search } from './Search';
 import { Stats } from './Stats';
 
@@ -61,7 +62,7 @@ export function App() {
   // The conversation view manages its own scroll position; every other screen starts at the top.
   useEffect(() => {
     if (route.view !== 'c') document.querySelector('.main')?.scrollTo(0, 0);
-  }, [route.view]);
+  }, [route.view, route.id]);
 
   const month = route.view === 'list' ? route.params.get('month') ?? '' : '';
 
@@ -88,8 +89,12 @@ export function App() {
     setNotice(null);
     try {
       const r: ImportResult = await api.importFile(file);
-      const skipped = r.skipped ? ` ${r.skipped} could not be read and were skipped.` : '';
-      setNotice({ ok: r.skipped === 0, text: `Imported ${file.name}: ${r.added} new, ${r.updated} updated, ${r.unchanged} unchanged.${skipped}` });
+      const parts: string[] = [];
+      if (r.total) parts.push(`conversations: ${r.added} new, ${r.updated} updated, ${r.unchanged} unchanged`);
+      if (r.projects) parts.push(`${r.projects} ${r.projects === 1 ? 'project' : 'projects'} with ${r.documents} documents`);
+      if (r.memoryFiles) parts.push(`${r.memoryFiles} memory files`);
+      const skipped = r.skipped ? ` ${r.skipped} conversations could not be read and were skipped.` : '';
+      setNotice({ ok: r.skipped === 0, text: `Imported ${file.name}: ${parts.join('; ') || 'nothing new'}.${skipped}` });
       setVersion((v) => v + 1);
     } catch (e) {
       setNotice({ ok: false, text: `Import failed. ${e instanceof Error ? e.message : ''}` });
@@ -133,9 +138,9 @@ export function App() {
           {visible.length > shown && <button className="load-btn" onClick={() => setShown(shown + LIST_STEP)}>Show more</button>}
         </nav>
         <div className="side-foot">
-          <a href="#/stats">Statistics</a>
+          <span className="side-links"><a href="#/library">Projects &amp; memory</a><a href="#/stats">Statistics</a></span>
           <button onClick={() => fileInput.current?.click()} disabled={importing}>{importing ? 'Importing…' : 'Import export'}</button>
-          <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && runImport(e.target.files[0])} />
+          <input ref={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onChange={(e) => e.target.files?.[0] && runImport(e.target.files[0])} />
         </div>
       </aside>
 
@@ -151,17 +156,23 @@ export function App() {
           <Search params={route.params} setParams={setSearchParams} />
         ) : route.view === 'stats' ? (
           <Stats version={version} />
+        ) : route.view === 'library' ? (
+          <Library version={version} />
+        ) : route.view === 'p' && route.id ? (
+          <Project uuid={route.id} />
+        ) : route.view === 'd' && route.id ? (
+          <DocumentView id={Number(route.id)} />
         ) : empty ? (
           <div className="empty">
             <h1>Nothing imported yet</h1>
-            <p>Choose the <code>conversations.json</code> file from your Claude data export. It stays on this computer.</p>
-            <button onClick={() => fileInput.current?.click()} disabled={importing}>{importing ? 'Importing…' : 'Import conversations.json'}</button>
+            <p>Choose <code>conversations.json</code>, or any of the zip files, from your Claude data export. It stays on this computer.</p>
+            <button onClick={() => fileInput.current?.click()} disabled={importing}>{importing ? 'Importing…' : 'Import export'}</button>
           </div>
         ) : (
           <div className="empty">
             <h1>Your Claude archive</h1>
             <p>Pick a conversation on the left, or press <kbd>/</kbd> to search everything.</p>
-            <p><a href="#/stats">See statistics</a></p>
+            <p><a href="#/library">Projects and memory</a> · <a href="#/stats">Statistics</a></p>
           </div>
         )}
       </main>

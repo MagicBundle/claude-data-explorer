@@ -19,15 +19,24 @@ Then open http://localhost:4477. The archive is kept between runs; you only impo
 
 ## Import an export
 
-Either click **Import export** in the app and choose `conversations.json`, or from the terminal:
+Click **Import export** in the app and choose a file from your Claude data export:
+
+- `conversations.json` (or the conversations zip) for your conversations
+- the `projects` zip for projects, their instructions and knowledge files
+- the `memories` zip for Claude's saved memory
+
+Or import everything the app understands from the export folder in one go:
 
 ```bash
-npm run import -- /path/to/conversations.json
+npm run import -- /path/to/export-folder
 ```
+
+Files are recognised by their content, not their name, and the other archives in the export are ignored.
 
 Importing is safe to repeat. Each export is a full snapshot, so a newer one is merged in:
 unchanged conversations are skipped, changed ones are replaced, and conversations that are missing
-from the newer export (for example, deleted on claude.ai) stay in the archive.
+from the newer export (for example, deleted on claude.ai) stay in the archive. Projects are updated
+the same way. Memory is a snapshot: a newer export replaces the previous one.
 
 ## Where the data lives
 
@@ -39,6 +48,7 @@ Set `CLAUDE_EXPLORER_DB` to keep it somewhere else, and `PORT` to change the por
 - `server/db.ts`: schema and migrations. `messages.raw` holds every message exactly as exported.
 - `server/extract.ts`: derives searchable rows (text, thinking, tool calls, tool results, attachments) from a message.
 - `server/import.ts`: the idempotent import. A malformed conversation is skipped and reported; the rest continue.
+- `server/zip.ts`: a small zip reader, so the export archives can be imported directly.
 - `server/search.ts`: full-text search (SQLite FTS5) and statistics.
 - `server/index.ts`: the local HTTP server and API.
 - `src/`: the React interface. It renders from the raw message, so block types this app does not know
@@ -62,7 +72,8 @@ Tests use synthetic data only.
 
 ## Known limits
 
-- Only `conversations.json` is imported. Projects, memories, artifacts and design chats from the export are not yet.
+- Conversations, projects and memories are imported. Artifacts, design chats and the rest of the export are not yet.
+- The export does not say which conversations belong to which project, so projects and conversations are not linked.
 - The file is parsed in memory, which is fine up to roughly 450 MB.
 - Images and uploaded files are not part of Anthropic's export, so only their names appear.
 - Edited or retried messages (branches) are shown in export order, not as a tree.

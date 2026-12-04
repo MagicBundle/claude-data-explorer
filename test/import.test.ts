@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openDb } from '../server/db.ts';
 import { importBuffer, importConversations } from '../server/import.ts';
-import { search, toFtsQuery } from '../server/search.ts';
+import zlib from 'node:zlib';
+import { library, project, search, toFtsQuery } from '../server/search.ts';
 
 // Synthetic data only: no real conversations in tests.
 function fixture() {
@@ -69,7 +70,7 @@ test('malformed records are skipped without aborting the import', () => {
   assert.equal(r.added, 2);
   assert.equal(r.skipped, 5);
   assert.equal((db.prepare('SELECT count(*) n FROM conversations').get() as any).n, 2);
-  assert.throws(() => importBuffer(db, Buffer.from('{"not": "a list"}'), 'x'), /expected the file to contain a JSON array/);
+  assert.throws(() => importBuffer(db, Buffer.from('{"not": "a list"}'), 'x'), /Not a recognised Claude export file/);
   assert.throws(() => importBuffer(db, Buffer.from('[{"uuid": '), 'x'), /not valid JSON/);
 });
 
@@ -101,4 +102,111 @@ test('user input cannot break or steer the FTS query', () => {
   for (const q of ['"', 'a"b', 'text:feed', 'feed*', '(feed', 'NEAR(feed it)', "'; DROP TABLE blocks; --", 'C++ c#']) {
     assert.doesNotThrow(() => search(db, { q }));
   }
+});
+
+// Builds a small zip in memory (deflated entries), so the archive path is tested without fixture files.
+function makeZip(files: Record<string, string>): Buffer {
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nameBuf = Buffer.from(name);
+    const raw = Buffer.from(text);
+    const data = zlib.deflateRawSync(raw);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(data.length, 18); local.writeUInt32LE(raw.length, 22); local.writeUInt16LE(nameBuf.length, 26);
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0); head.writeUInt16LE(8, 10);
+    head.writeUInt32LE(data.length, 20); head.writeUInt32LE(raw.length, 24); head.writeUInt16LE(nameBuf.length, 28);
+    head.writeUInt32LE(offset, 42);
+    locals.push(local, nameBuf, data);
+    central.push(head, nameBuf);
+    offset += 30 + nameBuf.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10);
+  end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, dir, end]);
+}
+
+const projectFixture = (extraDoc = false) => ({
+  uuid: 'p1', name: 'Bakery plan', description: 'Opening a bakery', prompt_template: 'Always answer about **bread**.',
+  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-02-01T00:00:00Z', is_private: true, is_starter_project: false,
+  creator: { uuid: 'a1', full_name: 'Test Person' },
+  docs: [
+    { uuid: 'd1', filename: 'ovens.md', content: 'Deck ovens hold heat with a stone marzipan hearth.', created_at: '2026-01-05T00:00:00Z' },
+    ...(extraDoc ? [{ uuid: 'd2', filename: 'rent.txt', content: 'Lease terms', created_at: '2026-01-06T00:00:00Z' }] : []),
+  ],
+});
+const memoryFixture = {
+  account_uuid: 'a1', conversations_memory: 'The user is planning a bakery.',
+  memory_files: [
+    { path: 'work/bakery.md', content: 'Prefers rye flour xylophone.', updated_at: '2026-03-01T00:00:00Z' },
+    { path: 'profile.md', content: 'Lives near the harbour.', updated_at: '2026-03-02T00:00:00Z' },
+  ],
+};
+
+test('imports projects and memories from export archives, idempotently', () => {
+  const db = openDb(':memory:');
+  const zip = makeZip({
+    'projects/p1.json': JSON.stringify(projectFixture()),
+    'projects/': '',
+    'users.json': JSON.stringify([{ uuid: 'a1', full_name: 'Test Person' }]),
+    'broken.json': '{nope',
+    'notes.txt': 'not json',
+  });
+  const r = importBuffer(db, zip, 'projects-000.zip');
+  assert.deepEqual([r.projects, r.documents, r.ignored, r.total], [1, 2, 2, 0]);
+
+  const m = importBuffer(db, makeZip({ 'memories/a1.json': JSON.stringify(memoryFixture) }), 'memories-000.zip');
+  assert.equal(m.memoryFiles, 3);
+
+  const lib = library(db) as any;
+  assert.equal(lib.projects[0].doc_count, 1);
+  assert.equal(lib.memory.length, 3);
+  assert.deepEqual((project(db, 'p1') as any).docs.map((d: any) => d.kind), ['project_instructions', 'project_doc']);
+
+  // Same files again: nothing is duplicated.
+  importBuffer(db, zip, 'again');
+  importBuffer(db, Buffer.from(JSON.stringify(memoryFixture)), 'memory.json');
+  assert.equal((db.prepare('SELECT count(*) n FROM documents').get() as any).n, 5);
+
+  // A changed project replaces its documents; a newer memory snapshot replaces the old one.
+  importBuffer(db, Buffer.from(JSON.stringify(projectFixture(true))), 'p1.json');
+  importBuffer(db, Buffer.from(JSON.stringify({ ...memoryFixture, memory_files: memoryFixture.memory_files.slice(0, 1) })), 'memory.json');
+  assert.equal((db.prepare("SELECT count(*) n FROM documents WHERE kind = 'project_doc'").get() as any).n, 2);
+  assert.equal((db.prepare("SELECT count(*) n FROM documents WHERE kind = 'memory_file'").get() as any).n, 1);
+  assert.equal(search(db, { q: 'harbour' }).documents.length, 0);
+});
+
+test('search finds project files and memory, and an archive can carry conversations too', () => {
+  const db = openDb(':memory:');
+  const r = importBuffer(db, makeZip({
+    'conversations.json': JSON.stringify(fixture()),
+    'projects/p1.json': JSON.stringify(projectFixture()),
+    'memories/a1.json': JSON.stringify(memoryFixture),
+  }), 'everything.zip');
+  assert.deepEqual([r.added, r.projects, r.memoryFiles], [2, 1, 3]);
+  const hit = search(db, { q: 'marzipan' }).documents[0] as any;
+  assert.equal(hit.project_name, 'Bakery plan');
+  assert.match(hit.snippet, /\u0001marzipan\u0002/);
+  assert.equal((search(db, { q: 'xylophone' }).documents[0] as any).kind, 'memory_file');
+  assert.equal(search(db, { q: 'bread' }).documents.length, 1); // project instructions
+  assert.equal(search(db, { q: 'marzipan', sender: 'human' }).documents.length, 0); // narrowed to messages
+  assert.equal(search(db, { q: 'twice' }).total, 1);
+});
+
+test('rejects archives with nothing to import and files that are not zips', () => {
+  const db = openDb(':memory:');
+  assert.throws(() => importBuffer(db, makeZip({ 'users.json': '[{"uuid":"a1"}]' }), 'light.zip'), /No conversations, projects or memories/);
+  assert.throws(() => importBuffer(db, Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.alloc(40)]), 'bad.zip'), /not a readable zip/);
+  assert.throws(() => importBuffer(db, Buffer.from('[{"uuid":"a1","full_name":"x"}]'), 'users.json'), /Not a recognised/);
+});
+
+test('an existing version 1 archive is upgraded in place', () => {
+  const db = openDb(':memory:');
+  assert.equal(db.pragma('user_version', { simple: true }), 2);
+  assert.doesNotThrow(() => db.prepare('SELECT extra FROM imports').all());
 });

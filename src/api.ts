@@ -35,10 +35,45 @@ export interface Hit {
   snippet: string;
 }
 
+export interface DocHit {
+  id: number;
+  kind: string;
+  title: string;
+  updated_at: string | null;
+  project_name: string | null;
+  snippet: string;
+}
+
 export interface SearchResult {
   total: number;
   hits: Hit[];
   titles: ConversationRow[];
+  documents: DocHit[];
+}
+
+export interface LibraryData {
+  projects: { uuid: string; name: string; description: string; created_at: string | null; updated_at: string | null; doc_count: number }[];
+  memory: { id: number; kind: string; title: string; updated_at: string | null; chars: number }[];
+}
+
+export interface ProjectFull {
+  uuid: string;
+  name: string;
+  description: string;
+  created_at: string | null;
+  updated_at: string | null;
+  docs: { id: number; kind: string; title: string; created_at: string | null; chars: number }[];
+}
+
+export interface DocumentFull {
+  id: number;
+  kind: string;
+  owner: string;
+  title: string;
+  content: string;
+  created_at: string | null;
+  updated_at: string | null;
+  project_name: string | null;
 }
 
 export interface ImportResult {
@@ -47,17 +82,21 @@ export interface ImportResult {
   updated: number;
   unchanged: number;
   skipped: number;
+  projects: number;
+  documents: number;
+  memoryFiles: number;
+  ignored: number;
   errors: { index: number; reason: string }[];
 }
 
 export interface Stats {
-  totals: { conversations: number; messages: number; first_message: string | null; last_message: string | null };
+  totals: { conversations: number; messages: number; first_message: string | null; last_message: string | null; projects: number; project_documents: number; memory_files: number };
   text: { sender: string | null; words: number; chars: number; messages: number }[];
   kinds: { kind: string; n: number; words: number }[];
   tools: { name: string; n: number }[];
   months: { month: string; messages: number; conversations: number }[];
   longest: ConversationRow[];
-  imports: { id: number; imported_at: string; source_name: string; added: number; updated: number; unchanged: number; skipped: number }[];
+  imports: { id: number; imported_at: string; source_name: string; added: number; updated: number; unchanged: number; skipped: number; extra: string }[];
   dbFile: string;
 }
 
@@ -75,6 +114,9 @@ export const api = {
     get<Message[]>(`/api/conversations/${encodeURIComponent(uuid)}/messages?offset=${offset}&limit=${limit}`),
   search: (params: URLSearchParams) => get<SearchResult>(`/api/search?${params}`),
   stats: () => get<Stats>('/api/stats'),
+  library: () => get<LibraryData>('/api/library'),
+  project: (uuid: string) => get<ProjectFull>(`/api/projects/${encodeURIComponent(uuid)}`),
+  document: (id: number) => get<DocumentFull>(`/api/documents/${id}`),
   async importFile(file: File): Promise<ImportResult> {
     const r = await fetch('/api/import', {
       method: 'POST',

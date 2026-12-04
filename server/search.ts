@@ -51,7 +51,21 @@ export function search(db: DB, p: SearchParams) {
       .all(...titleArgs);
   }
 
-  if (!fts) return { total: 0, hits: [], titles };
+  if (!fts) return { total: 0, hits: [], titles, documents: [] };
+
+  // Projects and memory are searched alongside, unless the search is narrowed to messages.
+  let documents: unknown[] = [];
+  if (!p.conversation && !p.sender && !p.kind && offset === 0) {
+    documents = db
+      .prepare(
+        `SELECT d.id, d.kind, d.title, d.updated_at, pr.name AS project_name,
+                snippet(documents_fts, 1, '${MARK_OPEN}', '${MARK_CLOSE}', '…', 28) AS snippet
+         FROM documents_fts JOIN documents d ON d.id = documents_fts.rowid
+         LEFT JOIN projects pr ON pr.uuid = d.owner
+         WHERE documents_fts MATCH ? ORDER BY bm25(documents_fts) LIMIT 20`,
+      )
+      .all(fts);
+  }
 
   const where = ['blocks_fts MATCH ?'];
   const args: unknown[] = [fts];
@@ -78,7 +92,7 @@ export function search(db: DB, p: SearchParams) {
        ${from} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
     .all(...args, limit, offset);
-  return { total, hits, titles };
+  return { total, hits, titles, documents };
 }
 
 export function stats(db: DB) {
@@ -89,7 +103,10 @@ export function stats(db: DB) {
         (SELECT count(*) FROM conversations) AS conversations,
         (SELECT count(*) FROM messages) AS messages,
         (SELECT min(created_at) FROM messages) AS first_message,
-        (SELECT max(created_at) FROM messages) AS last_message`),
+        (SELECT max(created_at) FROM messages) AS last_message,
+        (SELECT count(*) FROM projects) AS projects,
+        (SELECT count(*) FROM documents WHERE kind IN ('project_doc', 'project_instructions')) AS project_documents,
+        (SELECT count(*) FROM documents WHERE kind IN ('memory_file', 'memory_summary')) AS memory_files`),
     // Measured: words and characters of visible message text, by who wrote it.
     text: all(`SELECT m.sender, sum(b.words) AS words, sum(length(b.text)) AS chars, count(DISTINCT m.uuid) AS messages
         FROM blocks b JOIN messages m ON m.uuid = b.message_uuid WHERE b.kind = 'text' GROUP BY m.sender`),
@@ -99,6 +116,29 @@ export function stats(db: DB) {
     months: all(`SELECT substr(created_at, 1, 7) AS month, count(*) AS messages, count(DISTINCT conversation_uuid) AS conversations
         FROM messages WHERE created_at IS NOT NULL GROUP BY month ORDER BY month`),
     longest: all(`SELECT uuid, name, message_count, updated_at FROM conversations ORDER BY message_count DESC LIMIT 10`),
-    imports: all(`SELECT id, imported_at, source_name, added, updated, unchanged, skipped, errors FROM imports ORDER BY id DESC LIMIT 10`),
+    imports: all(`SELECT id, imported_at, source_name, added, updated, unchanged, skipped, extra FROM imports ORDER BY id DESC LIMIT 10`),
   };
+}
+
+export function library(db: DB) {
+  return {
+    projects: db.prepare(`SELECT p.uuid, p.name, p.description, p.created_at, p.updated_at,
+        (SELECT count(*) FROM documents d WHERE d.owner = p.uuid AND d.kind = 'project_doc') AS doc_count
+        FROM projects p ORDER BY p.updated_at DESC`).all(),
+    memory: db.prepare(`SELECT id, kind, title, updated_at, length(content) AS chars FROM documents
+        WHERE kind IN ('memory_file', 'memory_summary') ORDER BY kind DESC, title`).all(),
+  };
+}
+
+export function project(db: DB, uuid: string) {
+  const row = db.prepare('SELECT uuid, name, description, created_at, updated_at FROM projects WHERE uuid = ?').get(uuid);
+  if (!row) return null;
+  const docs = db.prepare(`SELECT id, kind, title, created_at, length(content) AS chars FROM documents
+      WHERE owner = ? AND kind IN ('project_doc', 'project_instructions') ORDER BY kind DESC, title`).all(uuid);
+  return { ...row, docs };
+}
+
+export function document(db: DB, id: number) {
+  return db.prepare(`SELECT d.id, d.kind, d.owner, d.title, d.content, d.created_at, d.updated_at, pr.name AS project_name
+      FROM documents d LEFT JOIN projects pr ON pr.uuid = d.owner WHERE d.id = ?`).get(id) ?? null;
 }

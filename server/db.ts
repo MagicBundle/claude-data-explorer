@@ -69,6 +69,41 @@ const MIGRATIONS: string[] = [
     INSERT INTO blocks_fts(blocks_fts, rowid, text) VALUES ('delete', old.id, old.text);
   END;
   `,
+  `
+  ALTER TABLE imports ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';   -- counts for projects, documents, memory files
+
+  CREATE TABLE projects (
+    uuid TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT,
+    updated_at TEXT,
+    content_hash TEXT NOT NULL,
+    meta TEXT NOT NULL DEFAULT '{}'       -- project fields other than docs, as exported
+  );
+
+  -- Standalone texts: project knowledge files, project instructions, memory files.
+  CREATE TABLE documents (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,                   -- project_doc | project_instructions | memory_file | memory_summary
+    owner TEXT NOT NULL,                  -- project uuid, or account uuid for memory
+    title TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL DEFAULT '',
+    created_at TEXT,
+    updated_at TEXT
+  );
+  CREATE INDEX documents_owner ON documents(owner, kind);
+
+  CREATE VIRTUAL TABLE documents_fts USING fts5(
+    title, content, content='documents', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
+  );
+  CREATE TRIGGER documents_ai AFTER INSERT ON documents BEGIN
+    INSERT INTO documents_fts(rowid, title, content) VALUES (new.id, new.title, new.content);
+  END;
+  CREATE TRIGGER documents_ad AFTER DELETE ON documents BEGIN
+    INSERT INTO documents_fts(documents_fts, rowid, title, content) VALUES ('delete', old.id, old.title, old.content);
+  END;
+  `,
 ];
 
 export function openDb(file: string): DB {
