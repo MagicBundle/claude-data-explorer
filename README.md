@@ -1,6 +1,6 @@
 # Claude Data Explorer
 
-**Read and search everything in your Claude data export, on your own computer.**
+**An interactive, privacy-focused tool to explore your complete Claude history.**
 
 [![Tests](https://github.com/MagicBundle/claude-data-explorer/actions/workflows/test.yml/badge.svg)](https://github.com/MagicBundle/claude-data-explorer/actions/workflows/test.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
