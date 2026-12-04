@@ -14,7 +14,7 @@ It runs on `localhost`, stores one file on your disk, and makes no network reque
 
 ![A conversation with thinking, web search and a table](docs/assets/screenshots/conversation.png)
 
-<sub>All screenshots show the bundled fictional demo data. Not affiliated with or endorsed by Anthropic.</sub>
+<sub>All screenshots show fictional data: the bundled demo export, and for the statistics view a larger invented history. Not affiliated with or endorsed by Anthropic.</sub>
 
 ## Try it in a minute
 
@@ -81,7 +81,7 @@ Project instructions, knowledge files, and the memory Claude had saved about you
 
 Counts are measured from the export; the one estimate (tokens) is labelled as such.
 
-![Statistics](docs/assets/screenshots/statistics.png)
+![Statistics: totals and messages per month across twenty months](docs/assets/screenshots/statistics.png)
 
 Also: design chats alongside normal conversations, long conversations loaded a page at a time,
 `/` to jump to search, and a dark theme:
