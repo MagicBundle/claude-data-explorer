@@ -131,7 +131,8 @@ flowchart LR
 ## What is in a Claude export?
 
 The export format is undocumented and has some surprises: what it leaves out, and how much of it is
-not your data at all. The write-up is here: [What is actually inside a Claude data export](docs/whats-in-a-claude-export.md).
+not your data at all. The write-up is here: [What is actually inside a Claude data export](docs/whats-in-a-claude-export.md)
+(also [on the web](https://iterativeintelligence.io/blog/whats-in-a-claude-export/)).
 
 ## Status and limits
 
@@ -163,5 +164,5 @@ exports, and adds full-text search, projects, memory and artifacts.
 
 ## Licence
 
-MIT. Built by [Iterative Intelligence](https://iterativeintelligence.io).
+MIT. Built by [Iterative Intelligence](https://iterativeintelligence.io); project page: [iterativeintelligence.io/claude-data-explorer](https://iterativeintelligence.io/claude-data-explorer/).
 "Claude" is a trademark of Anthropic; this project is independent and not affiliated with or endorsed by Anthropic.
